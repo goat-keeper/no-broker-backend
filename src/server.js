@@ -4,6 +4,7 @@ import cookieParser from "cookie-parser";
 import { connectDatabase } from "./config/db.js";
 import { ENV } from "./config/env.js";
 import authRouter from "./routes/auth.routes.js";
+import favoriteRouter from "./routes/favorite.routes.js";
 
 const app = express();
 const port = ENV.PORT;
@@ -15,6 +16,7 @@ app.get("/api/health", (req, res) => {
 	res.status(200).json({ status: "ok" });
 });
 app.use("/api/auth", authRouter);
+app.use("/api/favorites", favoriteRouter);
 
 app.use((error, req, res, next) => {
 	if (error.name === "MulterError") {
