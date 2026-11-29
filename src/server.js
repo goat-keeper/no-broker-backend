@@ -10,8 +10,12 @@ import propertyRouter from "./routes/property.routes.js";
 
 const app = express();
 const port = ENV.PORT;
+const allowedFrontendOrigins = [
+	ENV.FRONTEND_URL,
+	"https://no-broker-frontend.adilsk162017.workers.dev", // Deployed frontend URL.
+];
 
-app.use(cors({ origin: ENV.FRONTEND_URL, credentials: true }));
+app.use(cors({ origin: allowedFrontendOrigins, credentials: true }));
 app.use(express.json());
 app.use(cookieParser());
 app.get("/api/health", (req, res) => {
