@@ -34,6 +34,15 @@ export function validateProfileImage(req, res, next) {
   return next(createUploadError("The uploaded file is not a valid JPEG, PNG, or WebP image."));
 }
 
+export function validatePropertyImages(req, res, next) {
+  const files = req.files ?? [];
+  if (files.every(hasValidImageSignature)) {
+    return next();
+  }
+
+  return next(createUploadError("One or more uploaded files are not valid JPEG, PNG, or WebP images."));
+}
+
 function hasValidImageSignature(file) {
   const { buffer, mimetype } = file;
 

@@ -7,6 +7,7 @@ const propertyTypes = [
   "Villa",
   "Room",
   "PG",
+  "Plot",
 ];
 const furnishingTypes = [
   "Fully Furnished",
@@ -21,6 +22,10 @@ const propertySchema = new mongoose.Schema({
     required: [true, "Property ID is required"],
     trim: true,
     unique: true,
+  },
+  ownerId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "User",
   },
   listingType: {
     type: String,

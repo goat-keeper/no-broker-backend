@@ -5,6 +5,7 @@ import { connectDatabase } from "./config/db.js";
 import { ENV } from "./config/env.js";
 import authRouter from "./routes/auth.routes.js";
 import favoriteRouter from "./routes/favorite.routes.js";
+import propertyRouter from "./routes/property.routes.js";
 
 const app = express();
 const port = ENV.PORT;
@@ -17,14 +18,18 @@ app.get("/api/health", (req, res) => {
 });
 app.use("/api/auth", authRouter);
 app.use("/api/favorites", favoriteRouter);
+app.use("/api/properties", propertyRouter);
 
 app.use((error, req, res, next) => {
 	if (error.name === "MulterError") {
 		const isFileTooLarge = error.code === "LIMIT_FILE_SIZE";
+		const isTooManyFiles = error.code === "LIMIT_UNEXPECTED_FILE";
 		return res.status(isFileTooLarge ? 413 : 400).json({
 			message: isFileTooLarge
-				? "Profile image must be 5MB or smaller"
-				: "Invalid profile image upload",
+				? "Each uploaded image must be 5MB or smaller."
+				: isTooManyFiles
+					? "You can upload a maximum of 10 property photos."
+					: "Invalid image upload.",
 		});
 	}
 
