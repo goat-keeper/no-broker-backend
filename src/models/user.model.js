@@ -19,6 +19,12 @@ fullname: {
   maxlength: [100, "Full name cannot exceed 100 characters"],
 },
 
+address: {
+  type: String,
+  trim: true,
+  maxlength: [300, "Address cannot exceed 300 characters"],
+},
+
 email: {
   type: String,
   required: [true, "Email is required"],
@@ -31,7 +37,7 @@ email: {
 password: {
   type: String,
   required: [true, "Password is required"],
-  minlength: [8, "Password must be at least 8 characters"],
+  minlength: [6, "Password must be at least 6 characters"],
   select: false,
 },
 

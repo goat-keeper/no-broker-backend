@@ -5,10 +5,11 @@ import {
   signup,
   getCurrentUser,
   completeProfile,
+  updateProfile,
 } from "../controllers/auth.controller.js";
 import { asyncHandler } from "../lib/Asynchandler.js";
 import { protectRoute } from "../middlewares/auth.middleware.js";
-import { upload } from "../middlewares/multer.middleware.js";
+import { upload, validateProfileImage } from "../middlewares/multer.middleware.js";
 
 const authRouter = Router();
 
@@ -20,7 +21,15 @@ authRouter.put(
   "/complete-profile",
   protectRoute,
   upload.single("profileImage"),
+  validateProfileImage,
   asyncHandler(completeProfile)
+);
+authRouter.put(
+  "/profile",
+  protectRoute,
+  upload.single("profileImage"),
+  validateProfileImage,
+  asyncHandler(updateProfile)
 );
 
 export default authRouter;

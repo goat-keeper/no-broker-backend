@@ -3,8 +3,9 @@ import {
   registerUser,
   getMe,
   completeUser,
-  uploadToCloudinary,
+  updateUserProfile,
 } from "../services/auth.service.js";
+import { uploadProfileImage } from "../services/profile-image.service.js";
 import { ENV } from "../config/env.js";
 
 const cookieOptions = {
@@ -39,24 +40,32 @@ export async function completeProfile(req, res) {
   const { phone, address } = req.body;
   const id = req.user.userId;
 
-  if (!phone || !address) {
+  if (
+    typeof phone !== "string" ||
+    typeof address !== "string" ||
+    !phone.trim() ||
+    !address.trim()
+  ) {
     return res.status(400).json({
       message: "All fields are required"
     });
   }
 
-  if (!req.file) {
+  const phoneNumber = phone.replace(/\D/g, "");
+  if (phoneNumber.length !== 10) {
     return res.status(400).json({
-      message: "Profile image is required"
+      message: "Phone number must contain 10 digits"
     });
   }
 
-  const profileUrl = await uploadToCloudinary(req.file.path);
+  const profileUrl = req.file
+    ? await uploadProfileImage(req.file.buffer)
+    : undefined;
 
   const completeResponse = await completeUser(
     id,
-    phone,
-    address,
+    phoneNumber,
+    address.trim(),
     profileUrl
   );
 
@@ -64,6 +73,48 @@ export async function completeProfile(req, res) {
     user: completeResponse
   });
 }
+
+export async function updateProfile(req, res) {
+  const { fullname, email, phoneNumber } = req.body;
+
+  if (
+    typeof fullname !== "string" ||
+    !fullname.trim() ||
+    fullname.trim().length > 100 ||
+    typeof email !== "string" ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
+  ) {
+    return res.status(400).json({
+      message: "Enter a valid full name and email address.",
+    });
+  }
+
+  let normalizedPhoneNumber;
+  if (phoneNumber !== undefined) {
+    if (typeof phoneNumber !== "string") {
+      return res.status(400).json({ message: "Phone number must be a string." });
+    }
+
+    normalizedPhoneNumber = phoneNumber.replace(/\D/g, "");
+    if (phoneNumber.trim() && normalizedPhoneNumber.length !== 10) {
+      return res.status(400).json({ message: "Phone number must contain 10 digits." });
+    }
+  }
+
+  const profileImage = req.file
+    ? await uploadProfileImage(req.file.buffer)
+    : undefined;
+
+  const user = await updateUserProfile(req.user.userId, {
+    fullname,
+    email,
+    phoneNumber: normalizedPhoneNumber,
+    profileImage,
+  });
+
+  return res.status(200).json({ user });
+}
+
 export async function getCurrentUser(req,res) {
   const user = req.user;
   const currUser = await  getMe(user)

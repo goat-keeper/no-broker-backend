@@ -17,6 +17,15 @@ app.get("/api/health", (req, res) => {
 app.use("/api/auth", authRouter);
 
 app.use((error, req, res, next) => {
+	if (error.name === "MulterError") {
+		const isFileTooLarge = error.code === "LIMIT_FILE_SIZE";
+		return res.status(isFileTooLarge ? 413 : 400).json({
+			message: isFileTooLarge
+				? "Profile image must be 5MB or smaller"
+				: "Invalid profile image upload",
+		});
+	}
+
 	if (error.code === 11000) {
 		const field = Object.keys(error.keyPattern)[0];
 		return res.status(409).json({ message: `${field} already exists` });
