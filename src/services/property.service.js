@@ -3,6 +3,10 @@ import { ENV } from "../config/env.js";
 import cloudinary from "../lib/cloudinary.js";
 import Property from "../models/property.model.js";
 import User from "../models/user.model.js";
+import {
+  buildPropertySearch,
+  parsePagination,
+} from "./property-query.js";
 
 const LISTING_TYPES = ["rent", "sale"];
 const PROPERTY_TYPES = [
@@ -18,6 +22,7 @@ const FURNISHING_TYPES = [
   "Semi Furnished",
   "Unfurnished",
 ];
+const PROPERTY_STATUSES = ["available", "rented", "sold", "inactive"];
 const CLOUDINARY_ENV_KEYS = [
   "CLOUDINARY_CLOUD_NAME",
   "CLOUDINARY_API_KEY",
@@ -117,7 +122,7 @@ export async function createProperty(userId, body, files = []) {
       status: "available",
       ownerName: user.fullname,
       ownerPhone: user.phoneNumber,
-      ownerAvatar: user.profileImage || images[coverIndex],
+      ownerAvatar: user.profileImage || null,
       listedDate: new Date().toISOString().slice(0, 10),
       enquiryCount: 0,
     });
@@ -132,8 +137,184 @@ export async function createProperty(userId, body, files = []) {
   }
 }
 
-export async function getPropertiesByOwner(userId) {
-  return Property.find({ ownerId: userId }).sort({ listedDate: -1 });
+export async function searchProperties(query) {
+  const { filter, sort, page, limit, skip } = buildPropertySearch(query);
+  // Apply pagination in MongoDB so the API never sends the full marketplace to the client.
+  const [properties, total] = await Promise.all([
+    Property.find(filter)
+      .select("-ownerId")
+      .sort(sort)
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    Property.countDocuments(filter),
+  ]);
+
+  return {
+    properties,
+    pagination: createPagination(page, limit, total),
+  };
+}
+
+export async function getPublicPropertyById(propertyId) {
+  const property = await Property.findOne({
+    id: propertyId,
+    status: "available",
+    ownerId: { $exists: true, $ne: null },
+  })
+    .select("-ownerId")
+    .lean();
+  if (!property) {
+    throw createError(404, "Property not found.");
+  }
+  return property;
+}
+
+export async function getSimilarProperties(propertyId, limit = 4) {
+  const property = await Property.findOne({
+    id: propertyId,
+    status: "available",
+    ownerId: { $exists: true, $ne: null },
+  }).select("id listingType city");
+  if (!property) {
+    throw createError(404, "Property not found.");
+  }
+
+  return Property.find({
+    id: { $ne: propertyId },
+    listingType: property.listingType,
+    city: property.city,
+    status: "available",
+    ownerId: { $exists: true, $ne: null },
+  })
+    .select("-ownerId")
+    .sort({ listedDate: -1, _id: -1 })
+    .limit(limit)
+    .lean();
+}
+
+export async function getPropertiesByOwner(userId, query) {
+  const { page, limit, skip } = parsePagination(query, 6);
+  // The owner predicate always comes from the authenticated user, never from query input.
+  const ownerFilter = { ownerId: userId };
+  const [properties, total] = await Promise.all([
+    Property.find(ownerFilter)
+      .sort({ listedDate: -1, _id: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    Property.countDocuments(ownerFilter),
+  ]);
+
+  return {
+    properties,
+    pagination: createPagination(page, limit, total),
+  };
+}
+
+export async function getOwnedPropertyById(userId, propertyId) {
+  const property = await Property.findOne({
+    id: propertyId,
+    ownerId: userId,
+  }).lean();
+  if (!property) {
+    throw createError(404, "Property not found.");
+  }
+  return property;
+}
+
+export async function updateOwnedProperty(userId, propertyId, updates) {
+  if (!updates || typeof updates !== "object" || Array.isArray(updates)) {
+    throw createError(400, "Provide property fields to update.");
+  }
+
+  const allowedFields = ["title", "price", "address", "description"];
+  const cleanUpdates = {};
+  const maximumLengths = {
+    title: 150,
+    address: 300,
+    description: 5000,
+  };
+
+  for (const field of allowedFields) {
+    if (updates[field] === undefined) continue;
+
+    if (field === "price") {
+      if (
+        (typeof updates.price !== "number" && typeof updates.price !== "string") ||
+        String(updates.price).trim() === ""
+      ) {
+        throw createError(400, "Price must be a number greater than zero.");
+      }
+      const price = Number(updates.price);
+      if (!Number.isFinite(price) || price <= 0) {
+        throw createError(400, "Price must be a number greater than zero.");
+      }
+      cleanUpdates.price = price;
+      continue;
+    }
+
+    if (typeof updates[field] !== "string" || !updates[field].trim()) {
+      throw createError(400, `${field} is required.`);
+    }
+    const value = updates[field].trim();
+    if (value.length > maximumLengths[field]) {
+      throw createError(400, `${field} cannot exceed ${maximumLengths[field]} characters.`);
+    }
+    cleanUpdates[field] = value;
+  }
+
+  if (Object.keys(cleanUpdates).length === 0) {
+    throw createError(400, "Provide at least one property field to update.");
+  }
+  const property = await Property.findOneAndUpdate(
+    // Include ownerId in the update predicate to prevent cross-account edits.
+    { id: propertyId, ownerId: userId },
+    { $set: cleanUpdates },
+    { new: true, runValidators: true }
+  );
+  if (!property) {
+    throw createError(404, "Property not found.");
+  }
+  return property;
+}
+
+export async function updateOwnedPropertyStatus(userId, propertyId, status) {
+  if (!PROPERTY_STATUSES.includes(status)) {
+    throw createError(400, "Choose a valid property status.");
+  }
+
+  const property = await Property.findOne({
+    id: propertyId,
+    ownerId: userId,
+  });
+  if (!property) {
+    throw createError(404, "Property not found.");
+  }
+
+  if (
+    (status === "rented" && property.listingType !== "rent") ||
+    (status === "sold" && property.listingType !== "sale")
+  ) {
+    throw createError(400, "That status does not match the listing type.");
+  }
+
+  property.status = status;
+  await property.save();
+  return property;
+}
+
+export async function removeOwnedProperty(userId, propertyId) {
+  // Keep the record for favorites and enquiries, but hide it from public search.
+  const property = await Property.findOneAndUpdate(
+    { id: propertyId, ownerId: userId },
+    { $set: { status: "inactive" } },
+    { new: true }
+  );
+  if (!property) {
+    throw createError(404, "Property not found.");
+  }
+  return property;
 }
 
 function parseAmenities(value) {
@@ -222,4 +403,13 @@ function createError(statusCode, message) {
   const error = new Error(message);
   error.statusCode = statusCode;
   return error;
+}
+
+function createPagination(page, limit, total) {
+  return {
+    page,
+    limit,
+    total,
+    totalPages: Math.ceil(total / limit),
+  };
 }

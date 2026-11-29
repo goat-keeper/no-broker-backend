@@ -14,6 +14,7 @@ const furnishingTypes = [
   "Semi Furnished",
   "Unfurnished",
 ];
+const propertyStatuses = ["available", "rented", "sold", "inactive"];
 
 const propertySchema = new mongoose.Schema({
   // The client supplies this identifier when creating a property.
@@ -26,6 +27,7 @@ const propertySchema = new mongoose.Schema({
   ownerId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: "User",
+    required: true,
   },
   listingType: {
     type: String,
@@ -36,6 +38,7 @@ const propertySchema = new mongoose.Schema({
     type: String,
     required: [true, "Property title is required"],
     trim: true,
+    maxlength: 150,
   },
   propertyType: {
     type: String,
@@ -46,16 +49,19 @@ const propertySchema = new mongoose.Schema({
     type: String,
     required: [true, "City is required"],
     trim: true,
+    maxlength: 100,
   },
   locality: {
     type: String,
     required: [true, "Locality is required"],
     trim: true,
+    maxlength: 100,
   },
   address: {
     type: String,
     required: [true, "Address is required"],
     trim: true,
+    maxlength: 300,
   },
   pincode: {
     type: String,
@@ -86,6 +92,7 @@ const propertySchema = new mongoose.Schema({
     type: String,
     required: [true, "Property description is required"],
     trim: true,
+    maxlength: 5000,
   },
   amenities: {
     type: [String],
@@ -123,7 +130,7 @@ const propertySchema = new mongoose.Schema({
     type: String,
     required: [true, "Property status is required"],
     default: "available",
-    trim: true,
+    enum: propertyStatuses,
   },
   ownerName: {
     type: String,
@@ -136,8 +143,8 @@ const propertySchema = new mongoose.Schema({
   },
   ownerAvatar: {
     type: String,
-    required: [true, "Owner avatar is required"],
     trim: true,
+    default: null,
   },
   listedDate: {
     type: String,
@@ -161,6 +168,10 @@ const propertySchema = new mongoose.Schema({
     max: 180,
   },
 });
+
+propertySchema.index({ status: 1, listingType: 1, listedDate: -1, _id: -1 });
+propertySchema.index({ status: 1, listingType: 1, price: 1, _id: 1 });
+propertySchema.index({ ownerId: 1, listedDate: -1, _id: -1 });
 
 const Property = mongoose.model("Property", propertySchema);
 

@@ -4,6 +4,7 @@ import cookieParser from "cookie-parser";
 import { connectDatabase } from "./config/db.js";
 import { ENV } from "./config/env.js";
 import authRouter from "./routes/auth.routes.js";
+import enquiryRouter from "./routes/enquiry.routes.js";
 import favoriteRouter from "./routes/favorite.routes.js";
 import propertyRouter from "./routes/property.routes.js";
 
@@ -17,6 +18,7 @@ app.get("/api/health", (req, res) => {
 	res.status(200).json({ status: "ok" });
 });
 app.use("/api/auth", authRouter);
+app.use("/api/enquiries", enquiryRouter);
 app.use("/api/favorites", favoriteRouter);
 app.use("/api/properties", propertyRouter);
 

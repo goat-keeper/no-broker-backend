@@ -15,7 +15,7 @@ async function findPropertyById(propertyId) {
     : { id: propertyId };
 
   const property = await Property.findOne(query);
-  if (!property) {
+  if (!property || !property.ownerId) {
     throw createNotFoundError("Property not found");
   }
 
@@ -29,7 +29,7 @@ export async function getUserFavorites(userId) {
 
   return favorites
     .map((favorite) => favorite.property)
-    .filter(Boolean);
+    .filter((property) => property?.ownerId);
 }
 
 export async function addFavorite(userId, propertyId) {
